@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 	"log"
+	"net"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -42,11 +44,19 @@ func errorCode(err error) string {
 	return "unknown"
 }
 
-func (p *SSHPool) getClient(host string, port int, username, password string) (*ssh.Client, error) {
-	addr := fmt.Sprintf("%s:%d", host, port)
+func poolKey(addr, proxy string) string {
+	if proxy == "" {
+		return addr
+	}
+	return addr + "|" + proxy
+}
+
+func (p *SSHPool) getClient(host string, port int, username, password, proxy string) (*ssh.Client, error) {
+	addr := net.JoinHostPort(host, strconv.Itoa(port))
+	key := poolKey(addr, proxy)
 
 	p.mu.Lock()
-	if client, ok := p.clients[addr]; ok {
+	if client, ok := p.clients[key]; ok {
 		session, err := client.NewSession()
 		if err == nil {
 			session.Close()
@@ -54,7 +64,7 @@ func (p *SSHPool) getClient(host string, port int, username, password string) (*
 			return client, nil
 		}
 		client.Close()
-		delete(p.clients, addr)
+		delete(p.clients, key)
 		log.Printf("[连接池] %s 连接断开, 准备重连", addr)
 	}
 	p.mu.Unlock()
@@ -68,24 +78,52 @@ func (p *SSHPool) getClient(host string, port int, username, password string) (*
 		Timeout:         10 * time.Second,
 	}
 
-	client, err := ssh.Dial("tcp", addr, config)
-	if err != nil {
-		log.Printf("[连接池] %s 创建连接失败: %v", addr, err)
-		return nil, err
+	var client *ssh.Client
+	if strings.TrimSpace(proxy) != "" {
+		// 经代理建立 TCP 连接后, 再在其上做 SSH 握手
+		conn, err := dialHost(host, port, proxy, 10*time.Second)
+		if err != nil {
+			log.Printf("[连接池] %s 经代理 %s 连接失败: %v", addr, redactProxy(proxy), err)
+			return nil, err
+		}
+		// NewClientConn 不像 ssh.Dial 那样使用 ClientConfig.Timeout, 这里自行加握手超时
+		if err := conn.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
+			conn.Close()
+			return nil, err
+		}
+		c, chans, reqs, err := ssh.NewClientConn(conn, addr, config)
+		if err != nil {
+			conn.Close()
+			log.Printf("[连接池] %s 经代理 %s SSH 握手失败: %v", addr, redactProxy(proxy), err)
+			return nil, err
+		}
+		if err := conn.SetDeadline(time.Time{}); err != nil {
+			c.Close()
+			return nil, err
+		}
+		client = ssh.NewClient(c, chans, reqs)
+	} else {
+		var err error
+		client, err = ssh.Dial("tcp", addr, config)
+		if err != nil {
+			log.Printf("[连接池] %s 创建连接失败: %v", addr, err)
+			return nil, err
+		}
 	}
 
 	p.mu.Lock()
-	p.clients[addr] = client
+	p.clients[key] = client
 	p.mu.Unlock()
 
 	log.Printf("[连接池] %s 创建连接成功", addr)
 	return client, nil
 }
 
-func (p *SSHPool) ExecuteCommand(host string, port int, username, password, command string) (string, error) {
-	addr := fmt.Sprintf("%s:%d", host, port)
+func (p *SSHPool) ExecuteCommand(host string, port int, username, password, proxy, command string) (string, error) {
+	addr := net.JoinHostPort(host, strconv.Itoa(port))
+	key := poolKey(addr, proxy)
 
-	client, err := p.getClient(host, port, username, password)
+	client, err := p.getClient(host, port, username, password, proxy)
 	if err != nil {
 		if strings.Contains(err.Error(), "unable to authenticate") {
 			return "", newSSHError("ssh.auth", fmt.Sprintf("SSH认证失败: %v", err))
@@ -97,13 +135,13 @@ func (p *SSHPool) ExecuteCommand(host string, port int, username, password, comm
 	if err != nil {
 		log.Printf("[连接池] %s 会话创建失败, 清除连接并重连", addr)
 		p.mu.Lock()
-		if c, ok := p.clients[addr]; ok {
+		if c, ok := p.clients[key]; ok {
 			c.Close()
-			delete(p.clients, addr)
+			delete(p.clients, key)
 		}
 		p.mu.Unlock()
 
-		client, err = p.getClient(host, port, username, password)
+		client, err = p.getClient(host, port, username, password, proxy)
 		if err != nil {
 			return "", newSSHError("ssh.reconnect", fmt.Sprintf("SSH重连失败: %v", err))
 		}

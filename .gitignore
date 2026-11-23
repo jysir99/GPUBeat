@@ -1,4 +1,5 @@
-config.yaml
+config.yaml*
 dist/
 *.exe
 .claude/
+log/

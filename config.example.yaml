@@ -4,12 +4,17 @@ server:
   refresh: 3
   privacy: false  # 隐私模式: 将实际用户名替换为 user1, user2 等
 
+# 全局默认代理(可选): 未单独设置 proxy 的 host 都走这里。
+# 支持 socks4:// socks4a:// socks5:// socks5h://, 带认证写作 socks5://user:pass@host:port
+# proxy: "socks4://192.0.2.10:1080"
+
 hosts:
   - name: "gpu-server-1"
     host: "192.168.1.100"
     port: 22
     username: "root"
     password: "your-password"
+    # proxy: "socks4://192.0.2.10:1080"  # 该机器单独走代理(覆盖全局)
     # 可选字段(公开可见,请勿填写敏感信息):
     # provider: "Tencent Cloud"   # 云厂商/供应商
     # region: "ap-guangzhou"      # 地域

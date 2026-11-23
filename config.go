@@ -3,13 +3,17 @@ package main
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
 type Config struct {
 	Server ServerConfig `yaml:"server"`
-	Hosts  []HostConfig `yaml:"hosts"`
+	// Proxy 是全局默认代理, 可被每台 host 的 proxy 覆盖。
+	// 支持 socks4:// socks4a:// socks5:// socks5h://
+	Proxy string       `yaml:"proxy,omitempty"`
+	Hosts []HostConfig `yaml:"hosts"`
 }
 
 type ServerConfig struct {
@@ -25,6 +29,8 @@ type HostConfig struct {
 	Port     int    `yaml:"port"`
 	Username string `yaml:"username"`
 	Password string `yaml:"password"`
+	// Proxy 为空时直连; 支持 socks4:// socks4a:// socks5:// socks5h://
+	Proxy    string `yaml:"proxy,omitempty"`
 	Provider string `yaml:"provider,omitempty"`
 	Region   string `yaml:"region,omitempty"`
 	Notes    string `yaml:"notes,omitempty"`
@@ -55,6 +61,10 @@ func LoadConfig(path string) (*Config, error) {
 		if cfg.Hosts[i].Name == "" {
 			cfg.Hosts[i].Name = cfg.Hosts[i].Host
 		}
+		if cfg.Hosts[i].Proxy == "" {
+			cfg.Hosts[i].Proxy = cfg.Proxy
+		}
+		cfg.Hosts[i].Proxy = strings.TrimSpace(cfg.Hosts[i].Proxy)
 	}
 	return &cfg, nil
 }

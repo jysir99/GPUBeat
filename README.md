@@ -96,6 +96,25 @@ hosts:
     password: "password"
 ```
 
+#### 代理（可选）
+
+目标机器只能经代理访问时，可在顶层设全局默认 `proxy`，或在每台 host 上单独设置（host 优先）：
+
+```yaml
+proxy: "socks4://192.0.2.10:1080"   # 全局默认，可省略
+
+hosts:
+  - name: "gpu-server-1"
+    host: "192.0.2.20"
+    port: 22
+    username: "root"
+    password: "your-password"
+    proxy: "socks4://192.0.2.10:1080"  # 该机器单独走代理
+```
+
+支持 `socks4://`、`socks4a://`、`socks5://`、`socks5h://`；带认证写作 `socks5://user:pass@host:port`。
+`socks4`/`socks5` 在本地解析目标主机名，`socks4a`/`socks5h` 把域名交给代理解析。
+
 #### 运行
 
 ```bash
@@ -234,6 +253,25 @@ hosts:
     username: "root"
     password: "your-password"
 ```
+
+#### Proxy (optional)
+
+If a machine is only reachable through a proxy, set a global default `proxy` or a per-host `proxy` (per-host wins):
+
+```yaml
+proxy: "socks4://192.0.2.10:1080"   # global default, optional
+
+hosts:
+  - name: "gpu-server-1"
+    host: "192.0.2.20"
+    port: 22
+    username: "root"
+    password: "your-password"
+    proxy: "socks4://192.0.2.10:1080"  # per-host proxy
+```
+
+Supported schemes: `socks4://`, `socks4a://`, `socks5://`, `socks5h://`; authentication as `socks5://user:pass@host:port`.
+`socks4`/`socks5` resolve the target hostname locally; `socks4a`/`socks5h` let the proxy resolve it.
 
 #### Run
 
