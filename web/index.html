@@ -524,11 +524,22 @@ new Vue({
         this.fetchData();
         this.startAutoRefresh();
         var self = this;
-        window.addEventListener('resize', function() {
+        function resizeAllCharts() {
             if (self.barChart) self.barChart.resize();
             if (self.pieChart) self.pieChart.resize();
             if (self.modalBarChart) self.modalBarChart.resize();
             if (self.modalPieChart) self.modalPieChart.resize();
+        }
+        window.addEventListener('resize', function() {
+            // Defer to the next frame: at resize-event time the grid layout may not be settled.
+            requestAnimationFrame(function() {
+                resizeAllCharts();
+                // The first pass changes canvas widths, which feeds back into the grid's
+                // min-content sizing; force a reflow and resize once more so every chart
+                // ends up at the final container width.
+                void document.documentElement.offsetHeight;
+                resizeAllCharts();
+            });
         });
     },
     beforeDestroy: function() { this.stopAutoRefresh(); this.stopProgress(); this.stopClock(); },
